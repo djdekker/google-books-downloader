@@ -1,4 +1,5 @@
 import os
+import ast
 import traceback
 import regex as re
 import requests
@@ -38,7 +39,7 @@ Your input: """)
         return get_book_url()
 
     return (f"https://books.google.com/books?{id_part}&pg=1&hl=en#v=onepage&q&f=false",
-            f"https://books.google.com/books?{id_part}&pg=1&hl=en&f=false&output=embed&source=gbs_embed")
+            f"https://books.google.com/books?{id_part}&printsec=frontcover&hl=en&f=false&output=embed&source=gbs_embed")
 
 def get_book_data(url):
     """
@@ -53,25 +54,45 @@ def get_book_data(url):
 
     return f"{title} (b{author[1:]})"
 
-def capture_requests(url):
+def count_page_requests():
+    """
+    Number of distinct page images requested so far.
+    """
+    return len({r.url.split("&sig=")[0] for r in driver.requests
+                if "content" in r.url and "pg=" in r.url and "img=1" in r.url})
+
+def capture_requests(url, patience=6, max_rounds=400):
     """
     Scrolls through the whole book,
     returns the requests driver made.
+    Stops only when `patience` rounds in a row
+    brought no new page images (not as soon as
+    the first page element stops changing).
     """
     driver.get(url)
     driver.refresh()
     sleep(2)
-    checkpoint = ""
 
-    while checkpoint != driver.find_element(By.CLASS_NAME, "pageImageDisplay"):
-        checkpoint = driver.find_element(By.CLASS_NAME, "pageImageDisplay")
-        checkpoint.click()
+    known, stalled = 0, 0
+    for _ in range(max_rounds):
+        try:
+            driver.find_element(By.CLASS_NAME, "pageImageDisplay").click()
+        except Exception:
+            pass
         # scrolling ~25 pages
         for i in range(25):
             html = driver.find_element(By.TAG_NAME, "body")
             html.click()
             html.send_keys(Keys.SPACE)
         sleep(2)
+
+        now = count_page_requests()
+        print(f"  ... {now} pages found so far", end="\r")
+        stalled = stalled + 1 if now == known else 0
+        known = now
+        if stalled >= patience:
+            break
+    print()
 
     return str(driver.requests)
 
@@ -83,6 +104,23 @@ def extract_urls(requests):
     urls = re.findall(r"url='(https:\/\/[^']+content[^']+pg=[A-Z]+([0-9]+)[^']+)(&w=[0-9]+)'", requests)
 
     return {int(url[1]): url[0] + "&w=69420" for url in urls}
+
+def report_pages(pages):
+    """
+    Prints the first and last page number found and
+    any gaps, so a missing title page is noticed at once.
+    """
+    if not pages:
+        print("\nWARNING: no page images were found at all.")
+        return
+    first, last = min(pages), max(pages)
+    gaps = [n for n in range(first, last + 1) if n not in pages]
+    print(f"\nFound {len(pages)} pages, numbered {first} to {last}.")
+    if first > 1:
+        print(f"WARNING: the book starts at {first}, not 1. Pages before it (cover, title page) were not captured.")
+    if gaps:
+        print(f"Missing numbers in between ({len(gaps)}): {gaps[:30]}{' ...' if len(gaps) > 30 else ''}")
+        print("(Often pages that are not available in the preview.)")
 
 def save_backup():
     """
@@ -157,11 +195,13 @@ def download_imgs(pages, cookie, directory):
     headers = {'User-Agent': "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_12_4) AppleWebKit/603.1.30 (KHTML, like Gecko) Version/10.1 Safari/603.1.30",
             "cookie": f"NID={cookie['value']}", }
 
-    for number, url in bar(pages.items()):
+    width = max(3, len(str(max(pages)))) if pages else 3
+
+    for number, url in bar(sorted(pages.items())):
         response = requests.get(url, headers=headers, stream=True)
         response.raise_for_status()  # Check for HTTP request errors
 
-        with open(os.path.join(directory, f"page{number}.png"), 'wb') as file:
+        with open(os.path.join(directory, f"page{number:0{width}d}.png"), 'wb') as file:
             for chunk in response.iter_content(chunk_size=8192):
                 file.write(chunk)
 
@@ -179,6 +219,7 @@ Your input: """).upper()
         print(f"\nWe will now process the pages of \"{book_data}\" one by one. Sit back and relax, as this may take some time, depending on the number of its pages.\n")
         reqs = capture_requests(pages_url)
         all_pages = extract_urls(reqs)
+        report_pages(all_pages)
         print("""Now that most of the job is done (yahoo!), it is highly recommended to backup the current progress we have made, so as not to lose it if an error happens to be thrown afterward.
 Also, if you would like to download another segment of this book later, the backup will be used then to save your precious time.""")
         save_backup()
@@ -192,7 +233,8 @@ Your input: """)
 
         try:
             book_data = os.path.basename(backup)[10:-4]
-            all_pages = eval(open(backup).read())
+            all_pages = ast.literal_eval(open(backup, encoding="utf-8").read())
+            report_pages(all_pages)
         except:
             print("Invalid input. Please try again.")
             step1()
@@ -234,7 +276,7 @@ ENTER to save them right here.
 Your input: """)
 
     if main_directory == "":
-        main_directory = tempfile.TemporaryDirectory()
+        main_directory = tempfile.mkdtemp()
 
     try:
         new_directory = os.path.join(main_directory, book_data)
