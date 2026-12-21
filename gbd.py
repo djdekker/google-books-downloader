@@ -8,6 +8,8 @@ from seleniumwire import webdriver
 from progressbar import progressbar as bar
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.chrome.service import Service
+from webdriver_manager.chrome import ChromeDriverManager
 from selenium.webdriver.common.by import By
 
 print("""
@@ -27,11 +29,13 @@ Step 1: Paste the URL of the book preview to be downloaded.
 
 Your input: """)
 
-    if re.findall(r"id=[A-Za-z0-9]+", url):
-        id_part = re.findall(r"id=[A-Za-z0-9]+", url)[-1]
+    if re.findall(r"id=[A-Za-z0-9_-]+", url):
+        id_part = re.findall(r"id=[A-Za-z0-9_-]+", url)[-1]
+    elif re.findall(r"/books/edition/[^/]+/([A-Za-z0-9_-]+)", url):
+        id_part = "id=" + re.findall(r"/books/edition/[^/]+/([A-Za-z0-9_-]+)", url)[-1]
     else:
         print("Invalid input. Please try again.")
-        get_book_url()
+        return get_book_url()
 
     return (f"https://books.google.com/books?{id_part}&pg=1&hl=en#v=onepage&q&f=false",
             f"https://books.google.com/books?{id_part}&pg=1&hl=en&f=false&output=embed&source=gbs_embed")
@@ -257,7 +261,7 @@ if __name__ == "__main__":
     chrome_options.add_argument("--log-level=-1")
     chrome_options.add_experimental_option("excludeSwitches", ["enable-logging"])
     chrome_options.add_experimental_option("prefs", {"safebrowsing.enabled": True})
-    driver = webdriver.Chrome("chromedriver.exe", options=chrome_options)
+    driver = webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=chrome_options)
 
     try:
         step1()
