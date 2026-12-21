@@ -54,12 +54,26 @@ def get_book_data(url):
 
     return f"{title} (b{author[1:]})"
 
+def page_pid(url):
+    """
+    Page id (e.g. PP7, PA12, PT3) in a Google Books page
+    image URL, or None if the URL is not a page image.
+    The prefix matters: PP1, PA1 and PT1 are different pages.
+    """
+    if "content" not in url or "img=1" not in url:
+        return None
+    m = re.search(r"[?&]pg=([A-Z]+[0-9]+(?:-[A-Z]+[0-9]+)?)", url)
+    return m.group(1) if m else None
+
+def split_pid(pid):
+    m = re.match(r"([A-Z]+)([0-9]+)", pid)
+    return m.group(1), int(m.group(2))
+
 def count_page_requests():
     """
-    Number of distinct page images requested so far.
+    Number of distinct pages requested so far.
     """
-    return len({r.url.split("&sig=")[0] for r in driver.requests
-                if "content" in r.url and "pg=" in r.url and "img=1" in r.url})
+    return len({page_pid(r.url) for r in driver.requests} - {None})
 
 def capture_requests(url, patience=6, max_rounds=400):
     """
@@ -99,11 +113,125 @@ def capture_requests(url, patience=6, max_rounds=400):
 def extract_urls(requests):
     """
     Takes driver's requests as an input,
-    returns a `dict` of page image URLs.
+    returns a `dict` of page image URLs, keyed by page id (PP7, PA12, ...).
+    Writes the content URLs it could not use
+    to gbd_unmatched.txt, to spot lost pages.
     """
-    urls = re.findall(r"url='(https:\/\/[^']+content[^']+pg=[A-Z]+([0-9]+)[^']+)(&w=[0-9]+)'", requests)
+    urls = re.findall(r"url='(https://[^']*content[^']*)'", requests)
+    pages, unmatched = {}, []
 
-    return {int(url[1]): url[0] + "&w=69420" for url in urls}
+    for url in urls:
+        pid = page_pid(url)
+        if pid is None:
+            unmatched.append(url)
+            continue
+        url = re.sub(r"&w=[0-9]+", "", url) + "&w=69420"
+        # prefer the highest zoom level if a page was requested more than once
+        if pid in pages and "zoom=3" in pages[pid] and "zoom=3" not in url:
+            continue
+        pages[pid] = url
+
+    if unmatched:
+        with open("gbd_unmatched.txt", "w") as f:
+            f.write("\n".join(unmatched))
+        print(f"\n{len(unmatched)} content URLs were not recognised as pages (see gbd_unmatched.txt).")
+
+    return pages
+
+def click3(book_id, pid, extract):
+    """
+    Asks Google's page data (the same data the viewer uses) about a page.
+    `extract` is a JavaScript expression using `j` (the answer) and `p`
+    (the entry of page `pid`). Returns its value, or None on any failure.
+    """
+    script = """
+    const done = arguments[arguments.length - 1];
+    const bookId = arguments[0], wanted = arguments[1];
+    fetch('/books?id=' + bookId + '&pg=' + wanted + '&jscmd=click3')
+      .then(r => r.json())
+      .then(j => { const p = (j.page || []).find(x => x.pid === wanted);
+                   const v = (%s); done(v === undefined ? null : v); })
+      .catch(() => done(null));
+    """ % extract
+    try:
+        return driver.execute_async_script(script, book_id, pid)
+    except Exception:
+        return None
+
+def fetch_order(book_id, pid):
+    """Position of a page in the book (0 = first page), or None."""
+    return click3(book_id, pid, "p ? p.order : null")
+
+def fetch_src(book_id, pid):
+    """Image URL of a page, or None if Google does not offer it."""
+    return click3(book_id, pid, "p ? p.src : null")
+
+def fetch_listing(book_id, pid):
+    """All page ids Google lists for the book."""
+    return click3(book_id, pid, "(j.page || []).map(x => x.pid)") or []
+
+def order_pages(pid_urls):
+    """
+    Adds pages the scrolling missed, puts the pages in reading order and
+    numbers the files by their position in the book, so the title page and
+    front matter come first and a missing page shows up as a gap.
+    Returns {1: url, 2: url, ...}.
+    """
+    if not pid_urls:
+        return {}
+    book_id = re.search(r"[?&]id=([A-Za-z0-9_-]+)", next(iter(pid_urls.values()))).group(1)
+    prefixes = {split_pid(pid)[0] for pid in pid_urls}
+
+    # pages Google lists but the scrolling did not request: ask for them directly
+    listed = fetch_listing(book_id, next(iter(pid_urls)))
+    wanted = [pid for pid in listed if pid not in pid_urls and re.match(r"[A-Z]+[0-9]+$", pid)
+              and split_pid(pid)[0] in prefixes]
+    added, unavailable = [], []
+    for pid in wanted:
+        src = fetch_src(book_id, pid)
+        if src and page_pid(src) == pid:
+            pid_urls[pid] = re.sub(r"&w=[0-9]+", "", src) + "&w=69420"
+            added.append(pid)
+        else:
+            unavailable.append(pid)
+        sleep(0.3)
+    if added:
+        print(f"\nFetched {len(added)} pages that scrolling had missed: {', '.join(sorted(added, key=lambda x: (split_pid(x)[0], split_pid(x)[1])))}")
+    if unavailable:
+        print(f"Listed by Google but without an image (not in the preview?): {', '.join(unavailable)}")
+
+    groups = {}
+    for pid in pid_urls:
+        prefix, number = split_pid(pid)
+        groups.setdefault(prefix, []).append((number, pid))
+
+    # within one group (PP, PA, PT) the pages are consecutive, so one lookup per group is enough
+    offsets = {}
+    for prefix, items in groups.items():
+        number, pid = min(items)
+        order = fetch_order(book_id, pid)
+        if order is None:
+            offsets = None
+            break
+        offsets[prefix] = order - number
+
+    rank = {"PR": 0, "PP": 1, "PA": 2, "PT": 3}
+    def sort_key(pid):
+        prefix, number = split_pid(pid)
+        return offsets[prefix] + number if offsets else (rank.get(prefix, 4), number)
+
+    ordered = sorted(pid_urls, key=sort_key)
+    if offsets:
+        position = {pid: sort_key(pid) + 1 for pid in ordered}
+    else:
+        print("\nNOTE: could not ask Google for the page order; using PR, PP, PA, PT instead. Check the first and last pages.")
+        position = {pid: i + 1 for i, pid in enumerate(ordered)}
+
+    for prefix, items in sorted(groups.items(), key=lambda g: position[min(g[1])[1]]):
+        first, last = min(items)[1], max(items)[1]
+        print(f"  {prefix}: {first}..{last} ({len(items)} pages) -> files {position[first]:03d}..{position[last]:03d}")
+
+    return {position[pid]: pid_urls[pid] for pid in ordered}
 
 def report_pages(pages):
     """
@@ -218,7 +346,7 @@ Your input: """).upper()
         book_data = get_book_data(data_url)
         print(f"\nWe will now process the pages of \"{book_data}\" one by one. Sit back and relax, as this may take some time, depending on the number of its pages.\n")
         reqs = capture_requests(pages_url)
-        all_pages = extract_urls(reqs)
+        all_pages = order_pages(extract_urls(reqs))
         report_pages(all_pages)
         print("""Now that most of the job is done (yahoo!), it is highly recommended to backup the current progress we have made, so as not to lose it if an error happens to be thrown afterward.
 Also, if you would like to download another segment of this book later, the backup will be used then to save your precious time.""")
