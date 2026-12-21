@@ -1,31 +1,41 @@
 Traceback (most recent call last):
-  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 240, in step3
-    os.mkdir(new_directory)
-    ~~~~~~~~^^^^^^^^^^^^^^^
-FileNotFoundError: [Errno 2] No such file or directory: '~/Desktop/Symbolorum variorum, maximâ tamen ex parte Ethicorum, quæ cum principibus ... (by Joannes FUNGERUS)'
-
-During handling of the above exception, another exception occurred:
-
-Traceback (most recent call last):
-  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 245, in step3
-    os.mkdir(new_directory)
-    ~~~~~~~~^^^^^^^^^^^^^^^
-FileNotFoundError: [Errno 2] No such file or directory: '~/Desktop'
-
-During handling of the above exception, another exception occurred:
-
-Traceback (most recent call last):
-  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 267, in <module>
-    step3()
+  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 457, in <module>
+    step1()
     ~~~~~^^
-  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 248, in step3
-    step3()
-    ~~~~~^^
-  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 252, in step3
-    download_imgs(selected_pages, cookie, new_directory)
-    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 162, in download_imgs
-    with open(os.path.join(directory, f"page{number}.png"), 'wb') as file:
-              ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<frozen posixpath>", line 77, in join
-TypeError: expected str, bytes or os.PathLike object, not TemporaryDirectory
+  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 366, in step1
+    book_data = get_book_data(data_url)
+  File "/Users/djdekker/Documents/GitHub/google-books-downloader/gbd.py", line 53, in get_book_data
+    author = driver.find_element(By.CLASS_NAME, "addmd").text
+             ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/djdekker/Documents/GitHub/google-books-downloader/.venv/lib/python3.14/site-packages/selenium/webdriver/remote/webdriver.py", line 831, in find_element
+    return self.execute(Command.FIND_ELEMENT, {"using": by, "value": value})["value"]
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/djdekker/Documents/GitHub/google-books-downloader/.venv/lib/python3.14/site-packages/selenium/webdriver/remote/webdriver.py", line 440, in execute
+    self.error_handler.check_response(response)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/Users/djdekker/Documents/GitHub/google-books-downloader/.venv/lib/python3.14/site-packages/selenium/webdriver/remote/errorhandler.py", line 245, in check_response
+    raise exception_class(message, screen, stacktrace)
+selenium.common.exceptions.NoSuchElementException: Message: no such element: Unable to locate element: {"method":"css selector","selector":".addmd"}
+  (Session info: chrome=159.0.8154.112)
+Stacktrace:
+0   chromedriver                        0x000000010f15350a chromedriver + 3486986
+1   chromedriver                        0x000000010f51f705 __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 169413
+2   chromedriver                        0x000000010f55e9b7 __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 428151
+3   chromedriver                        0x000000010f55ebe1 __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 428705
+4   chromedriver                        0x000000010f5994f4 __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 668596
+5   chromedriver                        0x000000010f5563cd __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 393869
+6   chromedriver                        0x000000010f59734f __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 659983
+7   chromedriver                        0x000000010f500bd0 __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 43664
+8   chromedriver                        0x000000010f554e5b __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 388379
+9   chromedriver                        0x000000010f5558b1 __crubit_thunk_d2b312eafe2e4cda__uRNvNtCsi5y0yZgPDoA_u25web_upackage_urust_u351f7ff36parser23parse_umagic_uand_uversion + 391025
+10  chromedriver                        0x000000010f10b36b chromedriver + 3191659
+11  chromedriver                        0x000000010f120f52 chromedriver + 3280722
+12  chromedriver                        0x000000010f101aee chromedriver + 3152622
+13  chromedriver                        0x000000010f121a42 chromedriver + 3283522
+14  chromedriver                        0x000000010f0f486a chromedriver + 3098730
+15  chromedriver                        0x000000010f140a48 chromedriver + 3410504
+16  chromedriver                        0x000000010f140be3 chromedriver + 3410915
+17  chromedriver                        0x000000010f1530c3 chromedriver + 3485891
+18  libsystem_pthread.dylib             0x00007ff80fb5411f _pthread_start + 99
+19  libsystem_pthread.dylib             0x00007ff80fb4fac3 thread_start + 15
+

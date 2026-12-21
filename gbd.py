@@ -50,9 +50,14 @@ def get_book_data(url):
     driver.refresh()
     sleep(2)
     title = driver.find_element(By.CLASS_NAME, "gb-volume-title").text
-    author = driver.find_element(By.CLASS_NAME, "addmd").text
+    try:
+        author = driver.find_element(By.CLASS_NAME, "addmd").text
+    except Exception:
+        author = ""   # some books have no author listed
 
-    return f"{title} (b{author[1:]})"
+    name = f"{title} (b{author[1:]})" if author else title
+    # the name is used as folder and file name
+    return re.sub(r'[\\/:*?"<>|]', "-", name).strip()
 
 def page_pid(url):
     """
