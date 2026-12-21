@@ -186,23 +186,36 @@ def order_pages(pid_urls):
     book_id = re.search(r"[?&]id=([A-Za-z0-9_-]+)", next(iter(pid_urls.values()))).group(1)
     prefixes = {split_pid(pid)[0] for pid in pid_urls}
 
-    # pages Google lists but the scrolling did not request: ask for them directly
-    listed = fetch_listing(book_id, next(iter(pid_urls)))
-    wanted = [pid for pid in listed if pid not in pid_urls and re.match(r"[A-Z0-9-]*[A-Z][0-9]+$", pid)
-              and split_pid(pid)[0] in prefixes]
-    added, unavailable = [], []
-    for pid in wanted:
-        src = fetch_src(book_id, pid)
-        if src and page_pid(src) == pid:
+    # pages the scrolling did not request: ask for each missing number inside a
+    # group directly (Google's page list is incomplete, but a direct request works),
+    # and look a little further than the last page found
+    def have_group(prefix):
+        return {split_pid(pid)[1] for pid in pid_urls if split_pid(pid)[0] == prefix}
+
+    added = []
+    for prefix in sorted({split_pid(pid)[0] for pid in pid_urls}):
+        found = have_group(prefix)
+        todo = [n for n in range(1, max(found) + 1) if n not in found]
+        extra, n = [], max(found)
+        while True:
+            n += 1
+            pid = f"{prefix}{n}"
+            src = fetch_src(book_id, pid)
+            if not (src and page_pid(src) == pid) or len(extra) >= 50:
+                break
             pid_urls[pid] = re.sub(r"&w=[0-9]+", "", src) + "&w=69420"
             added.append(pid)
-        else:
-            unavailable.append(pid)
-        sleep(0.3)
+            extra.append(pid)
+            sleep(0.3)
+        for n in todo:
+            pid = f"{prefix}{n}"
+            src = fetch_src(book_id, pid)
+            if src and page_pid(src) == pid:
+                pid_urls[pid] = re.sub(r"&w=[0-9]+", "", src) + "&w=69420"
+                added.append(pid)
+            sleep(0.3)
     if added:
-        print(f"\nFetched {len(added)} pages that scrolling had missed: {', '.join(sorted(added, key=lambda x: (split_pid(x)[0], split_pid(x)[1])))}")
-    if unavailable:
-        print(f"Listed by Google but without an image (not in the preview?): {', '.join(unavailable)}")
+        print(f"\nFetched {len(added)} pages that scrolling had missed: {', '.join(added[:40])}{' ...' if len(added) > 40 else ''}")
 
     groups = {}
     for pid in pid_urls:
