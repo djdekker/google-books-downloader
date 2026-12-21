@@ -66,7 +66,11 @@ def page_pid(url):
     return m.group(1) if m else None
 
 def split_pid(pid):
-    m = re.match(r"([A-Z]+)([0-9]+)", pid)
+    """
+    Splits a page id into its group and number: PA12 -> ("PA", 12),
+    RA1-PA213 -> ("RA1-PA", 213) (a second work bound in the same book).
+    """
+    m = re.match(r"(.*?)([0-9]+)$", pid)
     return m.group(1), int(m.group(2))
 
 def count_page_requests():
@@ -184,7 +188,7 @@ def order_pages(pid_urls):
 
     # pages Google lists but the scrolling did not request: ask for them directly
     listed = fetch_listing(book_id, next(iter(pid_urls)))
-    wanted = [pid for pid in listed if pid not in pid_urls and re.match(r"[A-Z]+[0-9]+$", pid)
+    wanted = [pid for pid in listed if pid not in pid_urls and re.match(r"[A-Z0-9-]*[A-Z][0-9]+$", pid)
               and split_pid(pid)[0] in prefixes]
     added, unavailable = [], []
     for pid in wanted:
@@ -218,7 +222,10 @@ def order_pages(pid_urls):
     rank = {"PR": 0, "PP": 1, "PA": 2, "PT": 3}
     def sort_key(pid):
         prefix, number = split_pid(pid)
-        return offsets[prefix] + number if offsets else (rank.get(prefix, 4), number)
+        if offsets:
+            return offsets[prefix] + number
+        # fallback: parts of the book in the order PR, PP, PA, PT (a second work, RA1-..., comes after the first)
+        return ("-" in prefix, rank.get(re.search(r"[A-Z]+$", prefix).group(), 4), number)
 
     ordered = sorted(pid_urls, key=sort_key)
     if offsets:
